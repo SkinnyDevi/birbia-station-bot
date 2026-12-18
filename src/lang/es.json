@@ -17,7 +17,7 @@
 	"play_failed_error": "WOAH! $botname tuvo una dura pelea para encontrar tu pista de audio. Intentalo de nuevo!",
 	"play_ig_not_video": "$botname encontro que el link de Instagram no es un video o Reel. Usa un link distinto.",
 	"play_loop_on": "Se activo el bucle de la cancion actual.",
-	"play_loop_off": "Se desactivo el bucle de la cancióo actual.",
+	"play_loop_off": "Se desactivo el bucle de la canción actual.",
 	"play_loop_already_on": "La cancion actual ya esta en bucle!.",
 	"play_loop_already_off": "Canciones en bucle ya estaba desactivado!",
 	"play_video_age_restricted": "$prefix no puede reproducir el video porque esta restringido por edad!",

@@ -21,18 +21,14 @@ class BirbiaAudio:
         url: str,
         length: int,
         audio_id: str,
-        pcm_audio: discord.FFmpegPCMAudio = None,
+        pcm_audio: discord.FFmpegPCMAudio | None = None,
     ):
         self._source_url = source_url
         self._title = title
         self._audio_id = audio_id
         self._url = url
         self._length = length
-        self._pcm_audio = (
-            pcm_audio
-            if pcm_audio is not None
-            else discord.FFmpegPCMAudio(self._source_url, **BirbiaAudio.FFMPEG_CFG)
-        )
+        self._pcm_audio = pcm_audio
         self.__requester_vc: discord.VoiceChannel | None = None
 
     @property
@@ -77,6 +73,8 @@ class BirbiaAudio:
         """
         The audio's FFmpegPCMAudio instance for VoiceClient playing.
         """
+        if self._pcm_audio is None:
+            self.regenerate()
         return self._pcm_audio
 
     @pcm_audio.setter
@@ -122,7 +120,7 @@ class BirbiaAudio:
         Regenerates the PCMAudio. Mainly used for looping.
         """
 
-        if "https" in self._source_url:
+        if self._source_url.startswith(("http://", "https://")):
             self._pcm_audio = discord.FFmpegPCMAudio(
                 self._source_url, **BirbiaAudio.FFMPEG_CFG
             )
@@ -212,7 +210,8 @@ class BirbiaQueue:
         Sends the current song/audio playing to the queue's history, leaving the `now` property empty.
         """
 
-        self.__history.insert(0, self.__now)
+        if self.__now is not None:
+            self.__history.insert(0, self.__now)
         self.__now = None
 
     def now(self):

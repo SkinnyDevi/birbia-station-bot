@@ -4,7 +4,6 @@ from pathlib import Path
 from random import randint
 from urllib import parse
 
-import discord
 import requests
 import yt_dlp
 from bs4 import BeautifulSoup
@@ -286,7 +285,6 @@ class TikTokSearcher(OnlineAudioSearcher):
             query,
             local_file.info.length,
             video_id,
-            pcm_audio=discord.FFmpegPCMAudio(str(audio_cache.absolute())),
         )
 
         birbia_cache.cache_audio_info(audio)

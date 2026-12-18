@@ -24,7 +24,7 @@ class MusicCog(commands.Cog):
 
     def __init__(self, bot: commands.Bot):
         self.bot = bot
-        self.vc: discord.VoiceClient = None
+        self.vc: discord.VoiceClient | None = None
         self.allow_cmd = True
         self.loop_current = False
         self.music_queue = BirbiaQueue()
@@ -32,22 +32,46 @@ class MusicCog(commands.Cog):
         self.__language = BirbiaLanguage.instance()
 
         self.started_quit_timeout = False
+        self.__playback_lock = asyncio.Lock()
+        self.__loop: asyncio.AbstractEventLoop | None = None
+        self.__quit_task: asyncio.Task | None = None
 
         MusicCog.DISCONNECT_DELAY = int(
-            os.environ.get("DISCONNECT_DELAY")
+            os.environ.get("DISCONNECT_DELAY", MusicCog.DISCONNECT_DELAY)
         )  # 300s = 5 min
-        MusicCog.CMD_TIMEOUT = int(os.environ.get("CMD_TIMEOUT"))  # seconds
+        MusicCog.CMD_TIMEOUT = int(
+            os.environ.get("CMD_TIMEOUT", MusicCog.CMD_TIMEOUT)
+        )  # seconds
 
         BirbiaLogger.info("Running Music Cog with following config:")
         BirbiaLogger.info(f" - DISCONNECT DELAY: {MusicCog.DISCONNECT_DELAY}")
         BirbiaLogger.info(f" - CMD TIMEOUT: {MusicCog.CMD_TIMEOUT}")
         BirbiaLogger.info("Initialized Music cog successfully.")
 
+    def cog_unload(self):
+        if self.__quit_task is not None and not self.__quit_task.done():
+            self.__quit_task.cancel()
+
+    def __is_active_playback(self) -> bool:
+        return self.vc is not None and (self.vc.is_playing() or self.vc.is_paused())
+
     async def __disconnect(self):
         """
         Disconnects the bot from the voice channel by playing an audio file.
         """
-        if len(self.vc.channel.members) > 0 and not self.vc.is_playing():
+        if self.vc is None:
+            return
+
+        self.loop_current = False
+        self.music_queue.reset()
+
+        if (
+            self.vc.is_connected()
+            and self.vc.channel is not None
+            and len(self.vc.channel.members) > 0
+            and not self.vc.is_playing()
+            and not self.vc.is_paused()
+        ):
             try:
                 disconnect_audio = discord.FFmpegPCMAudio(
                     f"{os.getcwd()}/src/audios/vc_disconnect.mp3"
@@ -61,12 +85,22 @@ class MusicCog(commands.Cog):
             except Exception as error:
                 BirbiaLogger.error("Could not play disconnect audio.", error)
 
-        await self.vc.disconnect()
+        await self.vc.disconnect(force=True)
 
-        self.music_queue.reset()
         self.vc = None
         self.started_quit_timeout = False
-        self.loop_current = False
+
+    def __start_quit_timeout(self):
+        """
+        Starts the idle disconnect monitor task if not already running.
+        """
+        if self.started_quit_timeout:
+            return
+        
+        if self.__quit_task is not None and not self.__quit_task.done():
+            return
+
+        self.__quit_task = asyncio.create_task(self.__timeout_quit())
 
     async def __timeout_quit(self):
         """
@@ -78,24 +112,32 @@ class MusicCog(commands.Cog):
         if self.started_quit_timeout:
             return
 
-        time = 0
+        idle_seconds = 0
         self.started_quit_timeout = True
 
-        is_vc_connected = True
-        while is_vc_connected:
-            if self.vc is None or not self.vc.is_connected():
-                is_vc_connected = False
-                continue
+        try:
+            while self.vc is not None:
+                if not self.vc.is_connected():
+                    await asyncio.sleep(1)
+                    if self.vc is None or not self.vc.is_connected():
+                        break
+                    continue
 
-            await asyncio.sleep(1)
+                await asyncio.sleep(1)
+                idle_seconds += 1
 
-            time += 1
-
-            if self.vc is not None and self.vc.is_playing() and not self.vc.is_paused():
-                time = 0
-            if time >= MusicCog.DISCONNECT_DELAY:
-                await self.__disconnect()
-                is_vc_connected = False
+                if self.vc is not None and self.vc.is_playing() and not self.vc.is_paused():
+                    idle_seconds = 0
+                    
+                if idle_seconds >= MusicCog.DISCONNECT_DELAY:
+                    async with self.__playback_lock:
+                        if self.vc is not None and not (
+                            self.vc.is_playing() and not self.vc.is_paused()
+                        ):
+                            await self.__disconnect()
+                    break
+        finally:
+            self.started_quit_timeout = False
 
     async def __command_timeout(self):
         """
@@ -112,44 +154,142 @@ class MusicCog(commands.Cog):
 
         await ctx.send(self.__language.timeout_warn)
 
-    def __queue_next(self):
-        """
-        Queues another audio for playback.
-        """
+    @staticmethod
+    def __log_playback_future_error(future):
+        if future.cancelled():
+            return
+        exc = future.exception()
+        if exc is not None:
+            BirbiaLogger.error(f"Failed to advance radio queue: {exc!r}")
+
+    def __queue_next_sync(self):
+        if self.vc is None or self.vc.is_playing() or self.vc.is_paused():
+            return
 
         if self.music_queue.now() is not None and self.loop_current:
-            next_song = self.music_queue.now().regenerate()
+            next_song = self.music_queue.now()
+            from_queue = False
         elif self.music_queue.is_queue_empty():
             self.music_queue.now_to_history()
             return
         else:
+            next_song = self.music_queue.up_next()
+            from_queue = True
+
+        if not self.vc.is_connected():
+            return
+
+        if from_queue:
             next_song = self.music_queue.next()
 
-        if self.vc is not None and self.vc.is_connected():
+        next_song.regenerate()
+        self.vc.play(next_song.pcm_audio, after=self.__audio_after)
+
+    async def __queue_next(self):
+        """
+        Queues another audio for playback.
+        """
+
+        async with self.__playback_lock:
+            if self.vc is None:
+                return
+
+            if self.vc.is_playing() or self.vc.is_paused():
+                return
+
+            if self.music_queue.now() is not None and self.loop_current:
+                next_song = self.music_queue.now()
+                from_queue = False
+            elif self.music_queue.is_queue_empty():
+                self.music_queue.now_to_history()
+                return
+            else:
+                next_song = self.music_queue.up_next()
+                from_queue = True
+
+            if not self.vc.is_connected():
+                for _ in range(20):
+                    if self.vc is None or self.vc.is_connected():
+                        break
+                    await asyncio.sleep(0.25)
+
+            if self.vc is None or not self.vc.is_connected():
+                BirbiaLogger.warn(
+                    "Voice client disconnected before starting next queued track."
+                )
+                return
+
+            if from_queue:
+                next_song = self.music_queue.next()
+
+            next_song.regenerate()
             self.vc.play(next_song.pcm_audio, after=self.__audio_after)
 
     def __audio_after(self, error: Exception | None = None):
         if error is not None:
             BirbiaLogger.error(f"Audio playback thread failed: {error!r}")
-        self.__queue_next()
+
+        if self.__loop is not None and self.__loop.is_running():
+            future = asyncio.run_coroutine_threadsafe(
+                self.__queue_next(), self.__loop
+            )
+            future.add_done_callback(self.__log_playback_future_error)
+        else:
+            self.__queue_next_sync()
+
+    async def __ensure_voice_client(
+        self, ctx: commands.Context, target_channel: discord.VoiceChannel
+    ) -> discord.VoiceClient | None:
+        guild_vc = (
+            ctx.guild.voice_client if ctx.guild is not None else ctx.voice_client
+        )
+        if guild_vc is not None:
+            self.vc = guild_vc
+            if not self.vc.is_connected():
+                for _ in range(10):
+                    if self.vc.is_connected():
+                        break
+                    await asyncio.sleep(0.25)
+
+            if not self.vc.is_connected():
+                try:
+                    await self.vc.disconnect(force=True)
+                except Exception as error:
+                    BirbiaLogger.warn(
+                        "Failed to force-disconnect stale voice client:", error
+                    )
+                self.vc = await target_channel.connect()
+            elif target_channel is not None and self.vc.channel != target_channel:
+                await self.vc.move_to(target_channel)
+
+            return self.vc
+
+        if self.vc is not None and not self.vc.is_connected():
+            self.vc = None
+
+        self.vc = await target_channel.connect()
+        return self.vc
 
     async def __play_audio(self, ctx: commands.Context):
         """
         Plays the next audio from the queue to the voicechat.
         """
 
+        self.__loop = asyncio.get_running_loop()
         up_next = self.music_queue.up_next()
-        if self.vc is None or not self.vc.is_connected():
-            self.vc = await up_next.get_requester_vc().connect()
+        if up_next is None:
+            return
 
-            if self.vc is None:
-                return await ctx.send(self.__language.cant_enter_vc)
-        else:
-            await self.vc.move_to(up_next.get_requester_vc())
+        vc = await self.__ensure_voice_client(ctx, up_next.get_requester_vc())
+        if vc is None or not vc.is_connected():
+            return await ctx.send(self.__language.cant_enter_vc)
+
+        if vc.is_playing() or vc.is_paused():
+            return
 
         next_song = self.music_queue.next()
-        if self.vc is not None and self.vc.is_connected():
-            self.vc.play(next_song.pcm_audio, after=self.__audio_after)
+        next_song.regenerate()
+        vc.play(next_song.pcm_audio, after=self.__audio_after)
 
     @commands.command(
         name="play", help="Play audio through Birbia's most famous radio station."
@@ -162,9 +302,10 @@ class MusicCog(commands.Cog):
         if not self.allow_cmd:
             return await self.__timeout_warn(ctx)
 
+        self.__loop = asyncio.get_running_loop()
         song_query = " ".join(args)
 
-        if song_query in {"", " "}:
+        if not song_query.strip():
             return await ctx.send(self.__language.play_empty_query)
 
         requester_in_voice = ctx.author.voice
@@ -176,7 +317,7 @@ class MusicCog(commands.Cog):
         await ctx.send(self.__language.play_fetching_query)
 
         try:
-            audio_obj = self.audio_search.search(song_query)
+            audio_obj = await asyncio.to_thread(self.audio_search.search, song_query)
         except YoutubeAgeRestrictedVideoRequestError as error:
             BirbiaLogger.error(str(error))
             return await ctx.send(self.__language.play_video_age_restricted)
@@ -204,20 +345,22 @@ class MusicCog(commands.Cog):
 
         try:
             audio_obj.set_requester_vc(requester_in_voice.channel)
-            self.music_queue.add_to_queue(audio_obj)
 
-            new_audio = discord.Embed(title="Added to radio queue!", color=0xFF5900)
-            new_audio.add_field(
-                name=f"{audio_obj.title}",
-                value=f"{audio_obj.url} - {audio_obj.get_duration()}",
-            )
-            await ctx.send(embed=new_audio)
+            async with self.__playback_lock:
+                self.music_queue.add_to_queue(audio_obj)
 
-            if self.vc is None or not self.vc.is_playing():
-                await self.__play_audio(ctx)
+                new_audio = discord.Embed(title="Added to radio queue!", color=0xFF5900)
+                new_audio.add_field(
+                    name=f"{audio_obj.title}",
+                    value=f"{audio_obj.url} - {audio_obj.get_duration()}",
+                )
+                await ctx.send(embed=new_audio)
 
+                if not self.__is_active_playback():
+                    await self.__play_audio(ctx)
+
+            self.__start_quit_timeout()
             await self.__command_timeout()
-            await self.__timeout_quit()
         except Exception as error:
             await ctx.send(self.__language.play_failed_error)
             BirbiaLogger.error(
@@ -231,7 +374,7 @@ class MusicCog(commands.Cog):
         """
 
         if not self.allow_cmd:
-            await self.__timeout_warn(ctx)
+            return await self.__timeout_warn(ctx)
 
         if self.vc is None:
             return await ctx.send(self.__language.no_vc)
@@ -277,13 +420,21 @@ class MusicCog(commands.Cog):
             return await self.__timeout_warn(ctx)
 
         if self.vc is None:
+            self.vc = ctx.voice_client
+            
+        if self.vc is None:
             return await ctx.send(self.__language.no_vc)
 
+        self.__loop = asyncio.get_running_loop()
         if self.vc is not None and self.vc.is_connected():
             if self.music_queue.queue_length() == 0 and self.music_queue.now() is None:
                 return await ctx.send(self.__language.action_skip_empty)
 
-            self.vc.stop()
+            if self.vc.is_playing() or self.vc.is_paused():
+                self.vc.stop()
+            elif not self.music_queue.is_queue_empty():
+                async with self.__playback_lock:
+                    await self.__play_audio(ctx)
             await ctx.send(self.__language.action_skip)
             await self.__command_timeout()
 
@@ -339,7 +490,13 @@ class MusicCog(commands.Cog):
         if not success:
             return await ctx.send(self.__language.invalid_queue_pos)
 
-        self.vc.stop()
+        self.__loop = asyncio.get_running_loop()
+        if self.vc.is_playing() or self.vc.is_paused():
+            self.vc.stop()
+        else:
+            async with self.__playback_lock:
+                await self.__play_audio(ctx)
+                
         await ctx.send(f"{self.__language.queue_jumped} {q_pos}")
 
     @commands.command(name="remove", help="Remove X position of the queue.")
@@ -394,7 +551,7 @@ class MusicCog(commands.Cog):
         """
 
         if not self.allow_cmd:
-            await self.__timeout_warn(ctx)
+            return await self.__timeout_warn(ctx)
 
         if self.vc is None:
             return await ctx.send(self.__language.no_vc)
@@ -406,7 +563,7 @@ class MusicCog(commands.Cog):
     @commands.command(name="loop", help="Loops the current audio playing")
     async def loop(self, ctx: commands.Context):
         if not self.allow_cmd:
-            await self.__timeout_warn(ctx)
+            return await self.__timeout_warn(ctx)
 
         if self.vc is None:
             return await ctx.send(self.__language.no_vc)
@@ -427,7 +584,7 @@ class MusicCog(commands.Cog):
     @commands.command(name="unloop", help="Removes looping the current song")
     async def unloop(self, ctx: commands.Context):
         if not self.allow_cmd:
-            await self.__timeout_warn(ctx)
+            return await self.__timeout_warn(ctx)
 
         if self.vc is None:
             return await ctx.send(self.__language.no_vc)
@@ -456,12 +613,17 @@ class MusicCog(commands.Cog):
         """
 
         if not self.allow_cmd:
-            await self.__timeout_warn(ctx)
+            return await self.__timeout_warn(ctx)
 
+        if self.vc is None:
+            self.vc = ctx.voice_client
+            
         if self.vc is None:
             return await ctx.send(self.__language.no_vc)
 
-        await self.__disconnect()
+        async with self.__playback_lock:
+            await self.__disconnect()
+            
         await ctx.send(self.__language.action_stop)
         await self.__command_timeout()
 
@@ -473,16 +635,22 @@ class MusicCog(commands.Cog):
 
         vc = ctx.author.voice
 
-        if self.vc is not None and self.vc.channel != vc.channel:
-            await self.vc.move_to(vc.channel)
-            await self.__timeout_quit()
-            return
-
         if vc is None:
             return await ctx.send(self.__language.no_vc)
 
-        if self.vc is not None:
+        self.__loop = asyncio.get_running_loop()
+        if self.vc is None and ctx.voice_client is not None:
+            self.vc = ctx.voice_client
+
+        if self.vc is not None and self.vc.is_connected() and self.vc.channel != vc.channel:
+            await self.vc.move_to(vc.channel)
+            self.__start_quit_timeout()
+            return
+
+        if self.vc is not None and self.vc.is_connected():
             return await ctx.send(self.__language.already_in_vc)
 
-        self.vc: discord.VoiceClient = await vc.channel.connect()
-        await self.__timeout_quit()
+        async with self.__playback_lock:
+            await self.__ensure_voice_client(ctx, vc.channel)
+            
+        self.__start_quit_timeout()

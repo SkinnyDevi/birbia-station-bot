@@ -3,7 +3,6 @@ from pathlib import Path
 from random import randint
 import time
 
-import discord
 import yt_dlp
 from mutagen.mp3 import MP3
 
@@ -161,7 +160,6 @@ class InstagramSeacher(OnlineAudioSearcher):
             query,
             local_file.info.length,
             shortcode,
-            pcm_audio=discord.FFmpegPCMAudio(str(audio_cache.absolute())),
         )
 
         cache_instance.cache_audio_info(audio)
