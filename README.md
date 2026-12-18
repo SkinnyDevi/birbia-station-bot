@@ -29,10 +29,6 @@ The term itself derives from the funny way of saying 'bird' as 'birb', therefore
 All of the above support caching! 
 This means that if you frequently use URLs for audio requests, using the same URLs after the first use will provide you with your request exponentially quicker!
 
-### Manga [+18]
-- Search for the sauces you've always been curious about.
-- Use it to get a random manga or find a specific sauce.
-
 ### Languages
 Currently supported languages:
 - English (en)
@@ -114,7 +110,7 @@ services:
 
 The Dockerfile of the discord bot provided.
 ```Dockerfile
-FROM python:3.10.6
+FROM python:3.12-slim
 
 WORKDIR /birbia-station
 
@@ -138,9 +134,11 @@ RUN poetry install
 
 RUN apt-get -y update
 RUN apt-get -y upgrade
-RUN apt-get install -y ffmpeg
+RUN apt-get install -y ffmpeg nodejs
 
 ```
+
+> Note: `nodejs` is required because recent YouTube changes force yt-dlp to use a JS runtime to solve signature challenges.
 
 Since bots work using Cogs, every module from this bot has been divided into it's separate cogs. This means that if you wish to disable any section (mangas, music player, etc...), you can simply comment out the respective cog.
 
@@ -148,7 +146,6 @@ Cogs can be found inside *main.py*:
 ```js
 MusicCog(bot) // Music player Cog
 UtilityCog(bot) // Utility Cog (purge messages, etc...)
-XCog(bot) // Manga Cog
 HelpCog(bot) // Hints help commands
 ```
 

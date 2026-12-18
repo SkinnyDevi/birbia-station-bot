@@ -42,11 +42,6 @@
 	"invite_gen": "Invitacion generada. \nUsos maximos: {uses}\n{invite}",
 	"purge_amount": "Debes especificar la cantidad de mensajes a purgar.",
 	"purge_success": "{nmsgs} mensajes fueron purgados.",
-	"doujin_not_in_source": "No pudimos encontrar el doujin en nuestras fuentes, pero aquí tienes el enlace al oficial:",
-	"doujin_no_sauce": "No especificaste la salsa a buscar. Querias ketchup?",
-	"doujin_invalid_sauce": "El codigo no es correcto.",
-	"doujin_minimum": "No hay codigos por debajo al 2.",
-	"doujin_unknown_opt": "Opcion desconocida. Usa ***-s*** para especificar un doujin.",
 	"ai_init_message": "Eres un asistente util encargado de ayudar a las personas en este chat. Sus nombres se enviaran antes de cada consulta como '{nombre}: {consulta}'. Asegurate de dirigirte al remitente correcto cada vez y que usas el mismo idioma que la consulta.\n\nSi lo entiendes, continua con este primer mensaje como si fuera una conversacion informal:\n",
 	"ai_init_error": "Hubo un error al inicializar la IA. Por favor, intentalo de nuevo.",
 	"ai_not_ready": "La IA aun no esta lista. Por favor, espera unos segundos e intentalo de nuevo.",
@@ -60,7 +55,6 @@
 			"description": "Todas las categorias de comandos de $botname.\nUsa '$prefix [categoria]' para ver todas las opciones de ese comando.",
 			"help": "Muestra todas las acciones posibles de $botname.",
 			"music": "Reproduce musica en tus chats de voz!",
-			"doujin": "Busca doujins online desde nuestras fuentes.",
 			"ai": "Interactua con la IA de $botname.",
 			"utility": "Comandos utiles para servidores de Discord."
 		},
@@ -79,13 +73,6 @@
 			"unloop": "Desactiva el bucle infinito para la cancion actual.",
 			"jump": "Salta a la posicion X en cola.",
 			"remove": "Borra el audio en la posicion X de la cola."
-		},
-		"doujin": {
-			"title": "Commandos de doujin",
-			"description": "Busca y descubre nuevos doujins.",
-			"doujin": "Muestra un doujin random de nuestras fuentes-",
-			"arguments": "-s",
-			"arg_sauce": "[-s XXXX] Busca un doujin con ese número en concreto."
 		},
 		"ai": {
 			"title": "Comandos de IA",

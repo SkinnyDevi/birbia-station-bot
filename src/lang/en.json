@@ -42,11 +42,6 @@
 	"invite_gen": "Invite generated. \nMax uses: {uses}\n{invite}",
 	"purge_amount": "You must specify the number of messages to purge.",
 	"purge_success": "Purged {nmsgs} messages.",
-	"doujin_not_in_source": "We couldn't find your doujin in our sources, but here's the official link:",
-	"doujin_no_sauce": "You didn't specify the sauce. Did you want ketchup?",
-	"doujin_invalid_sauce": "Sauce is invalid.",
-	"doujin_minimum": "There's nothing lower than 2.",
-	"doujin_unknown_opt": "Unknown option. Use ***-s*** for a specific doujin.",
 	"ai_init_message": "You are helpful assistant in charge of helping people in this chat. Their names will be sent before each query such as '{name}: {query}'. Make sure to address the correct sender each time and use the same language of the query.\n\nIf you understand, continue with this first message as if it was a casual conversation:\n",
 	"ai_init_error": "There was an error initializing the AI. Please try again.",
 	"ai_not_ready": "The AI is not ready yet. Please wait a few seconds and try again.",
@@ -60,7 +55,6 @@
 			"description": "All available command categories provided by $botname.\nUse '$prefix [category]' to see all commands from that category.",
 			"help": "Displayes all of $botname's available actions.",
 			"music": "Play music through your voice chats!",
-			"doujin": "Search available doujins from our sources.",
 			"ai": "Interact with $botname's AI.",
 			"utility": "Useful commands for discord servers."
 		},
@@ -79,13 +73,6 @@
 			"unloop": "Disables looping for the currently playing song.",
 			"jump": "Jumps to X position in queue.",
 			"remove": "Removes X position in queue."
-		},
-		"doujin": {
-			"title": "Doujin Commands",
-			"description": "Search and discover new doujins.",
-			"doujin": "Displays a random doujin from our sources.",
-			"arguments": "-s",
-			"arg_sauce": "Specifies a sauce to look for within our sources."
 		},
 		"ai": {
 			"title": "AI Commands",

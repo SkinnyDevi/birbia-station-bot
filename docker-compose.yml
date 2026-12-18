@@ -5,4 +5,7 @@ services:
     restart: unless-stopped
     env_file:
       - .env
-    image: felixmv/birbia-station:latest
+    # image: felixmv/birbia-station:latest
+    build:
+      context: .
+      dockerfile: Dockerfile

@@ -59,12 +59,6 @@ def check_lang_entries(lang_code: str):
     assert lang.purge_amount
     assert lang.purge_success
 
-    assert lang.doujin_not_in_source
-    assert lang.doujin_no_sauce
-    assert lang.doujin_invalid_sauce
-    assert lang.doujin_minimum
-    assert lang.doujin_unknown_opt
-
     assert lang.ai_init_message
     assert lang.ai_init_error
     assert lang.ai_not_ready
@@ -74,7 +68,6 @@ def check_lang_entries(lang_code: str):
     # Help commands
     assert lang.help_commands["general"]
     assert lang.help_commands["music"]
-    assert lang.help_commands["doujin"]
     assert lang.help_commands["ai"]
     assert lang.help_commands["utility"]
 
@@ -82,7 +75,6 @@ def check_lang_entries(lang_code: str):
     assert lang.get_cmd_help("general", "description")
     assert lang.get_cmd_help("general", "help")
     assert lang.get_cmd_help("general", "music")
-    assert lang.get_cmd_help("general", "doujin")
     assert lang.get_cmd_help("general", "ai")
     assert lang.get_cmd_help("general", "utility")
 
@@ -98,14 +90,6 @@ def check_lang_entries(lang_code: str):
     assert lang.get_cmd_help("music", "clear")
     assert lang.get_cmd_help("music", "leave")
     assert lang.get_cmd_help("music", "now")
-
-    # Doujin commands
-    assert lang.get_cmd_help("doujin", "title")
-    assert lang.get_cmd_help("doujin", "description")
-    assert lang.get_cmd_help("doujin", "description")
-    assert lang.get_cmd_help("doujin", "doujin")
-    assert lang.get_cmd_help("doujin", "arguments")
-    assert lang.get_cmd_help("doujin", "arg_sauce")
 
     # AI commands
     assert lang.get_cmd_help("ai", "title")
