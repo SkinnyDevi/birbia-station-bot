@@ -12,7 +12,8 @@ from src.core.exceptions import (
     UnknownUrlAudioSearcherError,
     InstaPostNotVideoError,
     VideoContentNotFound,
-    YoutubeAgeRestrictedVideoRequestError
+    YoutubeAgeRestrictedVideoRequestError,
+    YoutubeSearchEmptyError
 )
 
 
@@ -174,6 +175,9 @@ class MusicCog(commands.Cog):
         except YoutubeAgeRestrictedVideoRequestError as error:
             BirbiaLogger.error(str(error))
             return await ctx.send(self.__language.play_video_age_restricted)
+        except YoutubeSearchEmptyError as error:
+            BirbiaLogger.error(str(error))
+            return await ctx.send(self.__language.play_youtube_search_empty)
         except InstaPostNotVideoError as error:
             BirbiaLogger.error(str(error))
             return await ctx.send(self.__language.play_ig_not_video)

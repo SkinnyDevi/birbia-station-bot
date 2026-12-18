@@ -36,6 +36,7 @@ def check_lang_entries(lang_code: str):
     assert lang.play_failed_error
     assert lang.play_ig_not_video
     assert lang.play_video_age_restricted
+    assert lang.play_youtube_search_empty
 
     assert lang.action_pause
     assert lang.action_pause_empty
