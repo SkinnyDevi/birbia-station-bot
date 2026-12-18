@@ -28,7 +28,7 @@ class BirbiaLogger:
         ERROR = 3
         DEBUG = 4
 
-    LOG_LEVEL = LogLevel.DEBUG
+    __LOG_LEVEL = LogLevel.DEBUG
 
     __PREFIX = bcolors.ENDC + bcolors.OKCYAN + " [BIRBIA] "
     __INFO = bcolors.OKBLUE + "INFO" + __PREFIX
@@ -36,7 +36,15 @@ class BirbiaLogger:
     __ERROR = bcolors.FAIL + "ERROR" + __PREFIX
     __DEBUG = bcolors.OKGREEN + "DEBUG" + __PREFIX
 
-    __log: list[str] = []
+    __log: list[str] = []  # noqa: RUF012
+
+    @property
+    def LOG_LEVEL(self):
+        return self.__LOG_LEVEL
+
+    @staticmethod
+    def set_level(level: LogLevel):
+        BirbiaLogger.__LOG_LEVEL = level
 
     @staticmethod
     def info(msg: str):
@@ -44,9 +52,11 @@ class BirbiaLogger:
         General logging of actions.
         """
 
-        if BirbiaLogger.LOG_LEVEL != BirbiaLogger.LogLevel.DEBUG:
-            if BirbiaLogger.LOG_LEVEL.value > BirbiaLogger.LogLevel.INFO.value:
-                return
+        if (
+            BirbiaLogger.__LOG_LEVEL != BirbiaLogger.LogLevel.DEBUG
+            and BirbiaLogger.__LOG_LEVEL.value > BirbiaLogger.LogLevel.INFO.value
+        ):
+            return
 
         msg = bcolors.ENDC + msg + bcolors.ENDC
         log = f"{BirbiaLogger.__now()} {BirbiaLogger.__INFO}{msg}"
@@ -59,9 +69,11 @@ class BirbiaLogger:
         Logging for any warning presented.
         """
 
-        if BirbiaLogger.LOG_LEVEL != BirbiaLogger.LogLevel.DEBUG:
-            if BirbiaLogger.LOG_LEVEL.value > BirbiaLogger.LogLevel.WARN.value:
-                return
+        if (
+            BirbiaLogger.__LOG_LEVEL != BirbiaLogger.LogLevel.DEBUG
+            and BirbiaLogger.__LOG_LEVEL.value > BirbiaLogger.LogLevel.WARN.value
+        ):
+            return
 
         if args != ():
             msg += f" {str(*args)}"
@@ -77,9 +89,11 @@ class BirbiaLogger:
         Used to called on try/except statements.
         """
 
-        if BirbiaLogger.LOG_LEVEL != BirbiaLogger.LogLevel.DEBUG:
-            if BirbiaLogger.LOG_LEVEL.value > BirbiaLogger.LogLevel.ERROR.value:
-                return
+        if (
+            BirbiaLogger.__LOG_LEVEL != BirbiaLogger.LogLevel.DEBUG
+            and BirbiaLogger.__LOG_LEVEL.value > BirbiaLogger.LogLevel.ERROR.value
+        ):
+            return
 
         if args != ():
             msg += f" {str(*args)}"
@@ -94,7 +108,7 @@ class BirbiaLogger:
         """
         General debug. Not recorded in the internal log history.
         """
-        if BirbiaLogger.LOG_LEVEL != BirbiaLogger.LogLevel.DEBUG:
+        if BirbiaLogger.__LOG_LEVEL != BirbiaLogger.LogLevel.DEBUG:
             return
 
         msg = bcolors.ENDC + msg + bcolors.ENDC

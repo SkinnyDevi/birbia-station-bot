@@ -1,17 +1,19 @@
+#!/usr/bin/python3
+
 import asyncio
-import discord
 from os import environ
+
+import discord
 from discord.ext import commands
 from dotenv import load_dotenv
 
-from src.cogs.music import MusicCog
+from src.cogs.franksai import FranksAICog
 from src.cogs.help import HelpCog
+from src.cogs.music import MusicCog
 from src.cogs.utility import UtilityCog
 from src.cogs.xcog import XCog
-from src.cogs.franksai import FranksAICog
-from src.core.logger import BirbiaLogger
 from src.constants.version import __version__
-
+from src.core.logger import BirbiaLogger
 
 load_dotenv()
 
@@ -34,13 +36,13 @@ async def on_ready():
     BirbiaLogger.info(f"Birbia's Radio Station ({__version__}) is Live!")
 
     if is_dev:
-        BirbiaLogger.LOG_LEVEL = BirbiaLogger.LogLevel.DEBUG
+        BirbiaLogger.__LOG_LEVEL = BirbiaLogger.LogLevel.DEBUG
     else:
         env_loglevel = environ.get("LOG_LEVEL")
         if env_loglevel:
-            BirbiaLogger.LOG_LEVEL = BirbiaLogger.LogLevel[str(env_loglevel).upper()]
+            BirbiaLogger.set_level(BirbiaLogger.LogLevel[str(env_loglevel).upper()])
         else:
-            BirbiaLogger.LOG_LEVEL = BirbiaLogger.LogLevel.INFO
+            BirbiaLogger.set_level(BirbiaLogger.LogLevel.INFO)
 
 
 cogs = [MusicCog(bot), UtilityCog(bot), XCog(bot), HelpCog(bot)]
@@ -58,7 +60,11 @@ def start_bot():
     asyncio.run(main())
 
     try:
-        bot.run(environ.get("BOT_DEV_TOKEN" if is_dev else "BOT_TOKEN"))
+        token = environ.get("BOT_DEV_TOKEN" if is_dev else "BOT_TOKEN")
+        if not token:
+            raise ValueError("No token was recognized!")
+
+        bot.run(token)
     except discord.errors.HTTPException:
         BirbiaLogger.error("BLOCKED BY RATE LIMITS")
 
