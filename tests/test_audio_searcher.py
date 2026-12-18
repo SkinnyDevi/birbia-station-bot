@@ -11,6 +11,7 @@ from src.core.cache import BirbiaCache
 from src.core.exceptions import InstaPostNotVideoError, YoutubeAgeRestrictedVideoRequestError
 
 TIKTOK_VIDEO_TEST = "https://vm.tiktok.com/ZNdMNHnYU"
+TIKTOK_VIDEO_ID = "7502485101117181206"
 INSTAGRAM_MULTIPLE_TEST = "https://www.instagram.com/p/C5EJ0H7IS2X"
 INSTAGRAM_IMAGE_TEST = "https://www.instagram.com/p/C5PMrj-LOMz"
 INSTAGRAM_POST_TEST = "https://www.instagram.com/p/CvXwz9mAKmw"
@@ -84,7 +85,8 @@ def test_tiktok_cache_retrieval(monkeypatch):
     time.sleep(10)
 
     url = TIKTOK_VIDEO_TEST
-    url_id = TIKTOK_VIDEO_TEST.split("/")[-1]
+    # the short link resolves to this canonical video id, which is the cache key
+    url_id = TIKTOK_VIDEO_ID
 
     searcher.search(url)  # first search for caching
     recovered = cache.retrieve_audio(url_id)
