@@ -1,11 +1,13 @@
 import re
+import time
+
 from yt_dlp import YoutubeDL
 
 from src.core.music.audiosearchers.base import OnlineAudioSearcher
 from src.core.music.birbia_queue import BirbiaAudio
 from src.core.logger import BirbiaLogger
 from src.core.cache import BirbiaCache
-from src.core.exceptions import BirbiaCacheNotFoundError, InvalidBirbiaCacheError, YoutubeAgeRestrictedVideoRequestError
+from src.core.exceptions import BirbiaCacheNotFoundError, InvalidBirbiaCacheError, VideoContentNotFound, YoutubeAgeRestrictedVideoRequestError, YoutubeSearchEmptyError
 
 
 class YoutubeSearcher(OnlineAudioSearcher):
@@ -49,6 +51,16 @@ class YoutubeSearcher(OnlineAudioSearcher):
             "no_warnings": True,
             "default_search": "auto",
             "source_address": "0.0.0.0",
+            "extract_flat": "in_playlist",
+            "extractor_args": {"youtube": {"player_client": ["web_embedded"]}},
+            "sleep_interval_requests": 1,
+            "retries": 5,
+            "fragment_retries": 5,
+            "retry_sleep_functions": {"http": lambda n: 2**n},
+            # YouTube now requires a JS runtime to solve signature challenges;
+            # without it, most download formats are missing entirely
+            "js_runtimes": {"node": {}},
+            "remote_components": {"ejs:github"},
         }
 
         super().__init__(
@@ -108,10 +120,8 @@ class YoutubeSearcher(OnlineAudioSearcher):
 
         BirbiaLogger.info(f"Requesting YouTube query: {query}")
         if not query_is_url:
-            # always search first if plain text in query
             return self.__online_search(query, birbia_cache, query_is_url)
 
-        # query is a URL, fetch for cache or fetch video
         video_id = self.__extract_video_id(query)
         try:
             cache = birbia_cache.retrieve_audio(video_id)
@@ -130,12 +140,30 @@ class YoutubeSearcher(OnlineAudioSearcher):
         Performs a youtube search using `YoutubeDL`.
         """
 
-        with YoutubeDL(self.config.get("downloadable" if is_url else "online")) as ydl:
+        config = self.config.get("downloadable" if is_url else "online")
+        with YoutubeDL(config) as ydl:
             try:
                 ydl.cache.remove()
                 info = ydl.extract_info(query, download=is_url)
 
                 if "entries" in info.keys():
+                    # YouTube intermittently returns an empty search playlist
+                    # for anonymous text queries, so retry with an alternating
+                    # player client before giving up
+                    for attempt in range(3):
+                        if info["entries"]:
+                            break
+                        BirbiaLogger.warn(f"Empty YouTube search result, retrying ({attempt + 1}/3)...")
+                        time.sleep(2)
+                        config["extractor_args"] = {
+                            "youtube": {"player_client": ["web_embedded"] if attempt % 2 else ["web"]}
+                        }
+                        with YoutubeDL(config) as retry_ydl:
+                            info = retry_ydl.extract_info(query, download=is_url)
+
+                    if not info["entries"]:
+                        raise YoutubeSearchEmptyError(f"No YouTube results found for query: {query}")
+
                     info = info["entries"][0]
             except Exception as error:
                 if "Sign in to confirm your age" in str(error):
@@ -144,6 +172,8 @@ class YoutubeSearcher(OnlineAudioSearcher):
                         error.with_traceback(None)
                     )
                     raise YoutubeAgeRestrictedVideoRequestError("Age verification required for video: " + query)
+                elif isinstance(error, YoutubeSearchEmptyError):
+                    raise
                 else:
                     BirbiaLogger.error(
                         "There was an error trying to find the specified youtube video: ",
@@ -160,6 +190,8 @@ class YoutubeSearcher(OnlineAudioSearcher):
         """
 
         info = self.__ytdl_search(query, is_url)
+        if info is None:
+            raise VideoContentNotFound(f"Could not retrieve any audio for query: {query}")
 
         BirbiaLogger.info("Successfully downloaded audio from query")
         audio_url = (

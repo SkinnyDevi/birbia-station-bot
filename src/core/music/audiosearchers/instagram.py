@@ -78,12 +78,8 @@ class InstagramSeacher(OnlineAudioSearcher):
 
         try:
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                # `process=False` returns the raw extraction so a carousel is handed back as a
-                # playlist without yt-dlp trying to resolve each child (one child may have no
-                # downloadable formats, which would otherwise abort the whole extraction).
                 return ydl.extract_info(query, download=False, process=False)
         except yt_dlp.utils.DownloadError as error:
-            # yt-dlp raises an expected error when the post holds no video (e.g. a photo post)
             message = str(error)
             if "no video" in message.lower():
                 BirbiaLogger.warn("Post is not a video: " + query)

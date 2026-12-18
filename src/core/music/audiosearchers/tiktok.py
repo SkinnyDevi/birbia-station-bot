@@ -119,7 +119,6 @@ class TikTokSearcher(OnlineAudioSearcher):
                 birbia_cache.invalidate(video_id)
 
             time.sleep(randint(6, 9))
-            # the canonical URL is what the downloader service accepts, the short link is not
             return self.__online_search(birbia_cache, video_id, self.__resolve_url(query))
 
     def __query_requester(self, query: str):

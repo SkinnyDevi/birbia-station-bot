@@ -49,3 +49,9 @@ class YoutubeAgeRestrictedVideoRequestError(PermissionError):
     """
     Occurs when an age restricted video is requested, and no account cookies are passed to the searcher.
     """
+
+
+class YoutubeSearchEmptyError(Exception):
+    """
+    Occurs when a plain text YouTube query returns no results after all retries.
+    """
