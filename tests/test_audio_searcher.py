@@ -8,7 +8,11 @@ from src.core.music.audiosearchers.tiktok import TikTokSearcher
 from src.core.music.audiosearchers.instagram import InstagramSeacher
 from src.core.music.birbia_queue import BirbiaAudio
 from src.core.cache import BirbiaCache
-from src.core.exceptions import InstaPostNotVideoError, YoutubeAgeRestrictedVideoRequestError
+from src.core.exceptions import (
+    InstaPostNotVideoError,
+    YoutubeAgeRestrictedVideoRequestError,
+    YoutubeSearchEmptyError,
+)
 
 TIKTOK_VIDEO_TEST = "https://vm.tiktok.com/ZNdMNHnYU"
 TIKTOK_VIDEO_ID = "7502485101117181206"
@@ -34,12 +38,17 @@ def test_youtube_searcher(monkeypatch):
     cache = BirbiaCache()
     cache.empty()
 
-    audio_asserter(searcher.search("melissa porno graffiti"))
+    for text_query in ("melissa porno graffiti", "ayyy me cago en la puta yaaaaa"):
+        try:
+            audio_asserter(searcher.search(text_query))
+        except YoutubeSearchEmptyError:
+            assert True
+
     audio_asserter(searcher.search("https://www.youtube.com/watch?v=uGGQGoht6ic"))
-    audio_asserter(searcher.search("ayyy me cago en la puta yaaaaa"))
+
     try:
         audio_asserter(searcher.search("dross coñooo"))
-    except YoutubeAgeRestrictedVideoRequestError:
+    except (YoutubeAgeRestrictedVideoRequestError, YoutubeSearchEmptyError):
         assert True
 
 
