@@ -24,9 +24,14 @@ RUN apt-get install -y ca-certificates ffmpeg
 # challenges; the Debian nodejs package is too old (ejs dropped Node 20),
 # so install the official NodeSource LTS build. curl is required by the
 # NodeSource setup script and is not present in the slim base image.
-RUN apt-get install -y curl \
-	&& curl -fsSL https://deb.nodesource.com/setup_22.x | bash - \
-	&& apt-get install -y nodejs
+ENV NODE_VERSION=26.15.1
+RUN apt install -y curl
+RUN unset PREFIX && curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.42.0/install.sh | bash
+ENV NVM_DIR=/root/.nvm
+RUN unset PREFIX && . "$NVM_DIR/nvm.sh" && nvm install ${NODE_VERSION}
+RUN unset PREFIX && . "$NVM_DIR/nvm.sh" && nvm use v${NODE_VERSION}
+RUN unset PREFIX && . "$NVM_DIR/nvm.sh" && nvm alias default v${NODE_VERSION}
+ENV PATH="/root/.nvm/versions/node/v${NODE_VERSION}/bin/:${PATH}"
 
 RUN python -m pip install --upgrade pip
 RUN pip install -r requirements.txt
