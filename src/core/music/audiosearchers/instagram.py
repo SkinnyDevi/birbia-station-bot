@@ -1,23 +1,22 @@
-import requests
-import discord
-import time
 import subprocess
-from random import randint
-from mutagen.mp3 import MP3
-from bs4 import BeautifulSoup, ResultSet, PageElement
 from pathlib import Path
+from random import randint
+import time
 
+import discord
+import yt_dlp
+from mutagen.mp3 import MP3
+
+from src.core.cache import BirbiaCache
+from src.core.exceptions import (
+    BirbiaCacheNotFoundError,
+    InstaPostNotVideoError,
+    InvalidBirbiaCacheError,
+    VideoContentNotFound,
+)
+from src.core.logger import BirbiaLogger
 from src.core.music.audiosearchers.base import OnlineAudioSearcher
 from src.core.music.birbia_queue import BirbiaAudio
-from src.core.exceptions import (
-    InstaPostNotVideoError,
-    BirbiaCacheNotFoundError,
-    InvalidBirbiaCacheError,
-    VideoContentNotFound
-)
-from src.api.instagram.InstagramAPI import InstagramAPI
-from src.core.cache import BirbiaCache
-from src.core.logger import BirbiaLogger
 
 
 class InstagramSeacher(OnlineAudioSearcher):
@@ -25,14 +24,10 @@ class InstagramSeacher(OnlineAudioSearcher):
         super().__init__(
             {
                 "headers": {
-                    "Accept": "*/*",
-                    "User-Agent": "Thunder Client (https://www.thunderclient.com)",
-                    "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
                 },
             }
         )
-
-        self.__ig_api = InstagramAPI()
 
     def __shortcode_extractor(self, url: str):
         """
@@ -40,7 +35,7 @@ class InstagramSeacher(OnlineAudioSearcher):
         """
 
         splitter = "/reel/" if "/reel/" in url else "/p/"
-        return url.split(splitter)[1][:11]
+        return url.split(splitter)[1].split("?")[0].split("/")[0][:11]
 
     def search(self, query: str) -> BirbiaAudio:
         cache_instance = BirbiaCache()
@@ -63,64 +58,75 @@ class InstagramSeacher(OnlineAudioSearcher):
             time.sleep(randint(1, 4))
             return self.__online_search(query, shortcode, cache_instance)
 
-    def __create_payload(self, post_url: str) -> str:
+    def __extract_post(self, query: str) -> dict:
         """
-        Creates the payload for the Instagram query.
+        Extracts the Instagram post metadata and media using yt-dlp.
+
+        Instagram's anonymous HTML is gated behind a login wall and the previous
+        third-party downloader (snapins.ai) stopped responding, so yt-dlp is used
+        as the extraction backend. It resolves the post anonymously and exposes:
+        - a single video post as a flat info dict with downloadable `formats`,
+        - a carousel/multiple-video post as a `playlist`,
+        - an image-only post as a "no video" extraction error.
         """
 
-        return {
-            "url": post_url
+        ydl_opts = {
+            "quiet": True,
+            "no_warnings": True,
+            "http_headers": self.config["headers"],
         }
 
-    def __get_post_info(self, query: str):
+        try:
+            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                # `process=False` returns the raw extraction so a carousel is handed back as a
+                # playlist without yt-dlp trying to resolve each child (one child may have no
+                # downloadable formats, which would otherwise abort the whole extraction).
+                return ydl.extract_info(query, download=False, process=False)
+        except yt_dlp.utils.DownloadError as error:
+            # yt-dlp raises an expected error when the post holds no video (e.g. a photo post)
+            message = str(error)
+            if "no video" in message.lower():
+                BirbiaLogger.warn("Post is not a video: " + query)
+                raise InstaPostNotVideoError("Post is not a video: " + query)
+            BirbiaLogger.error("Could not extract Instagram post: " + query)
+            raise VideoContentNotFound(
+                "No downloadable URL for Instagram post: " + query
+            )
+
+    def __resolve_video(self, post: dict) -> tuple[str, str, str]:
         """
-        Retrieves the post information.
+        Resolves a single video post into its title, description and media URL.
+
+        Raises `NotImplementedError` for carousel/multiple-video posts, which are
+        not supported yet, and `VideoContentNotFound` when no media is available.
         """
 
-        self.__ig_api.use_timed_request(False)
-        post_info = self.__ig_api.post_info(query)
-
-        return post_info[1][:255]
-
-    def __query_requester(self, query: str, shortcode: str) -> tuple[str, str]:
-        """
-        Sends a query request to the designated service.
-        """
-
-        REQ_URL = "https://snapins.ai/action.php"
-
-        req_payload = self.__create_payload(query)
-        response = requests.post(
-            REQ_URL, data=req_payload, headers=self.config["headers"]
-        )
-        parsed = response.json()
-        if "data" not in parsed.keys():
-            raise ValueError("No data found in the response")
-        
-        parsed_posts: list[dict] = parsed["data"]
-
-        if len(parsed_posts) > 1:
+        if post.get("_type") == "playlist":
             BirbiaLogger.warn("Multiple download links found (Multiple Posts)")
             raise NotImplementedError("Multiple download links found (Multiple Posts)")
 
-        post = parsed_posts[0]
-        
-        if "video" not in post["type"]:
-            BirbiaLogger.warn("Post is not a video: " + query)
-            raise InstaPostNotVideoError("Post is not a video: " + query)
-        
-        if "downloadUrl" not in post:
-            BirbiaLogger.error("No downloadable URL for Instagram post: " + query)
-            raise VideoContentNotFound("No downloadable URL for Instagram post: " + query)
+        formats = post.get("formats") or []
+        if not formats:
+            BirbiaLogger.error("No downloadable URL for Instagram post")
+            raise VideoContentNotFound("No downloadable URL for Instagram post")
 
-        download_link: str = post["downloadUrl"]
-        post_info = self.__get_post_info(query)
+        # Prefer a progressive format (video + audio muxed) so the downloaded file is playable as-is
+        media_url = ""
+        for fmt in formats:
+            if fmt.get("vcodec") != "none" and fmt.get("acodec") != "none":
+                media_url = fmt["url"]
+                break
+        if not media_url:
+            media_url = formats[0]["url"]
 
-        return post_info, download_link
+        title = post.get("title") or "Instagram post"
+        description = post.get("description") or title
+
+        return title, description, media_url
 
     def __convert_to_mp3(self, shortcode: str, mp4_path: Path, cache: BirbiaCache):
         """
-        Converts the MP4 downloaded file to MP3 using FFmpeg.
+        Converts the downloaded media file to MP3 using FFmpeg.
         """
 
         new_path = cache.CACHE_DIR.joinpath(shortcode).joinpath("audio.mp3")
@@ -129,7 +135,7 @@ class InstagramSeacher(OnlineAudioSearcher):
         mp4abs = str(mp4_path.absolute())
 
         subprocess.run(
-            f'ffmpeg -i "{mp4abs}" "{mp3abs}"',
+            f'ffmpeg -y -i "{mp4abs}" "{mp3abs}"',
             shell=True,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.STDOUT,
@@ -146,14 +152,16 @@ class InstagramSeacher(OnlineAudioSearcher):
         Searches and downloads a video/reel.
         """
 
-        extraction = self.__query_requester(query, shortcode)
-        audio_cache = cache_instance.cache_audio(shortcode, extraction[1], ext="mp4")
+        post = self.__extract_post(query)
+        title, description, media_url = self.__resolve_video(post)
+
+        audio_cache = cache_instance.cache_audio(shortcode, media_url, ext="mp4")
         audio_cache = self.__convert_to_mp3(shortcode, audio_cache, cache_instance)
         local_file = MP3(str(audio_cache.absolute()))
 
         audio = BirbiaAudio(
             str(audio_cache.absolute()),
-            extraction[0],
+            description[:255],
             query,
             local_file.info.length,
             shortcode,

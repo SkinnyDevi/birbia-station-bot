@@ -58,19 +58,6 @@ class HelpCog(commands.Cog):
 
         return self.__add_to_embed(music, self.__language.help_commands["music"].copy())
 
-    def doujin_help(self) -> discord.Embed:
-        """Creates the doujin help embed."""
-
-        doujin = discord.Embed(
-            title=self.__language.get_cmd_help("doujin", "title"),
-            description=self.__language.get_cmd_help("doujin", "description"),
-            color=0xE495FC,
-        )
-
-        return self.__add_to_embed(
-            doujin, self.__language.help_commands["doujin"].copy()
-        )
-
     def ai_help(self) -> discord.Embed:
         """Creates the AI help embed."""
 
@@ -100,8 +87,6 @@ class HelpCog(commands.Cog):
         match category:
             case "music":
                 embed = self.music_help()
-            case "doujin":
-                embed = self.doujin_help()
             case "ai":
                 embed = self.ai_help()
             case "utility":
