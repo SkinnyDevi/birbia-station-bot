@@ -126,7 +126,12 @@ class MusicCog(commands.Cog):
             next_song = self.music_queue.next()
 
         if self.vc is not None and self.vc.is_connected():
-            self.vc.play(next_song.pcm_audio, after=lambda e=None: self.__queue_next())
+            self.vc.play(next_song.pcm_audio, after=self.__audio_after)
+
+    def __audio_after(self, error: Exception | None = None):
+        if error is not None:
+            BirbiaLogger.error(f"Audio playback thread failed: {error!r}")
+        self.__queue_next()
 
     async def __play_audio(self, ctx: commands.Context):
         """
@@ -144,7 +149,7 @@ class MusicCog(commands.Cog):
 
         next_song = self.music_queue.next()
         if self.vc is not None and self.vc.is_connected():
-            self.vc.play(next_song.pcm_audio, after=lambda e=None: self.__queue_next())
+            self.vc.play(next_song.pcm_audio, after=self.__audio_after)
 
     @commands.command(
         name="play", help="Play audio through Birbia's most famous radio station."
@@ -216,7 +221,7 @@ class MusicCog(commands.Cog):
         except Exception as error:
             await ctx.send(self.__language.play_failed_error)
             BirbiaLogger.error(
-                "An error ocurred while trying to play the requested audio:", error
+                f"An error ocurred while trying to play the requested audio: {error!r}"
             )
 
     @commands.command(name="pause", help="Pause Birbia's radio station.")

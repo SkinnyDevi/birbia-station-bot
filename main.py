@@ -1,7 +1,10 @@
 #!/usr/bin/python3
 
 import asyncio
+import ctypes.util
+import sys
 from os import environ
+from pathlib import Path
 
 import discord
 from discord.ext import commands
@@ -56,6 +59,22 @@ async def main():
 
 
 def start_bot():
+    if not discord.opus.is_loaded():
+        opus_library = ctypes.util.find_library("opus")
+        if opus_library is None and sys.platform == "darwin":
+            opus_candidates = (
+                Path("/opt/homebrew/opt/opus/lib/libopus.0.dylib"),
+                Path("/usr/local/opt/opus/lib/libopus.0.dylib"),
+            )
+            opus_library = next(
+                (str(path) for path in opus_candidates if path.is_file()), None
+            )
+
+        if opus_library is None:
+            raise RuntimeError("The Opus library is required for voice playback.")
+        discord.opus.load_opus(opus_library)
+        BirbiaLogger.info(f"Loaded Opus library from {opus_library}")
+
     asyncio.run(main())
 
     try:
