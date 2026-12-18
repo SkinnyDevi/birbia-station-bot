@@ -1,4 +1,4 @@
-# Birbia's Radio Station [3.3.1]
+# Birbia's Radio Station [3.3.2]
 
 ![Birbia worker](https://media.tenor.com/tsjQt9PdSwoAAAAC/you-want.gif)
 
@@ -97,15 +97,16 @@ As of v2.1.0, a `docker-compose` has been provided to make the setup process of 
 
 As mentioned previously, rename your `.env.example` file to `.env` before executing the docker compose command.
 ```yml
-version: '3.1'
-
 services:
   bot:
     restart: unless-stopped
     env_file:
       - .env
     image: felixmv/birbia-station:latest
-
+		# or
+		build:
+			context: .
+			dockerfile: Dockerfile
 ```
 
 The Dockerfile of the discord bot provided.
@@ -114,11 +115,7 @@ FROM python:3.12-slim
 
 WORKDIR /birbia-station
 
-# Default ENV values.
-# Won't work if no env file is specified in docker-compose
 ENV ENV_IS_DEV=False
-ENV BOT_TOKEN="Production_token_here"
-ENV BOT_DEV_TOKEN="Developer_token_here"
 ENV PREFIX="birbia"
 ENV DEV_PREFIX="birbia-beta"
 ENV DISCONNECT_DELAY=600
@@ -129,18 +126,23 @@ ENV LOG_LEVEL="INFO"
 
 COPY . .
 
-RUN pip install poetry
-RUN poetry install
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl ffmpeg gnupg libopus0 \
+    && curl -fsSL https://deb.nodesource.com/setup_22.x -o /tmp/nodesource_setup.sh \
+    && bash /tmp/nodesource_setup.sh \
+    && apt-get install -y --no-install-recommends nodejs \
+    && rm /tmp/nodesource_setup.sh \
+    && rm -rf /var/lib/apt/lists/*
 
-RUN apt-get -y update
-RUN apt-get -y upgrade
-RUN apt-get install -y ffmpeg nodejs
+RUN python -m pip install --upgrade pip
+RUN pip install -r requirements.txt
 
+CMD [ "python", "-u", "main.py" ]
 ```
 
 > Note: `nodejs` is required because recent YouTube changes force yt-dlp to use a JS runtime to solve signature challenges.
 
-Since bots work using Cogs, every module from this bot has been divided into it's separate cogs. This means that if you wish to disable any section (mangas, music player, etc...), you can simply comment out the respective cog.
+Since bots work using Cogs, every module from this bot has been divided into it's separate cogs. This means that if you wish to disable any section (music player, ai, etc...), you can simply comment out the respective cog.
 
 Cogs can be found inside *main.py*:
 ```js
@@ -150,6 +152,13 @@ HelpCog(bot) // Hints help commands
 ```
 
 ## Changelog
+
+### [3.3.2]
+* General bot maintenance
+* Updated to latest libraries and dependencies
+* Updated dockerfile libraries and dependencies
+* Fixed audio searchers for all sources
+* Removed manga XCog (no longer maintained)
 
 ### [3.3.1]
 * Added an additional fix for the Tiktok audio searcher.
